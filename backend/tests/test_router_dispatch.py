@@ -1,4 +1,4 @@
-"""Tests for router dispatch layer (OpenRouter vs Ollama)."""
+"""Tests for router dispatch layer (OpenRouter vs TrustedRouter vs Ollama)."""
 
 from unittest.mock import AsyncMock, Mock
 

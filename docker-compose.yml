@@ -21,6 +21,8 @@ services:
       - ROUTER_TYPE=${ROUTER_TYPE:-openrouter}
       - OPENROUTER_API_KEY=${OPENROUTER_API_KEY}
       - OPENROUTER_API_URL=${OPENROUTER_API_URL:-https://openrouter.ai/api/v1/chat/completions}
+      - TRUSTEDROUTER_API_KEY=${TRUSTEDROUTER_API_KEY:-}
+      - TRUSTEDROUTER_API_URL=${TRUSTEDROUTER_API_URL:-https://api.trustedrouter.com/v1/chat/completions}
       - COUNCIL_MODELS=${COUNCIL_MODELS}
       - CHAIRMAN_MODEL=${CHAIRMAN_MODEL}
       - DATA_DIR=/app/data/conversations

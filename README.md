@@ -2,7 +2,7 @@
 
 ![LLM Council Plus](header.jpg)
 
-A React/FastAPI application for comparing model answers, peer rankings and a chairman's synthesis. Inspired by [Andrej Karpathy's LLM Council](https://github.com/karpathy/llm-council). Each conversation selects OpenRouter or Ollama, its models, system prompt and execution mode:
+A React/FastAPI application for comparing model answers, peer rankings and a chairman's synthesis. Inspired by [Andrej Karpathy's LLM Council](https://github.com/karpathy/llm-council). Each conversation selects OpenRouter, TrustedRouter or Ollama, its models, system prompt and execution mode:
 
 | Mode | Stages |
 |---|---|
@@ -92,12 +92,18 @@ OPENROUTER_API_KEY=replace-with-your-key
 ```
 
 ```dotenv
+# TrustedRouter; create a key at https://trustedrouter.com/console/api-keys?utm_source=llm-council-plus
+ROUTER_TYPE=trustedrouter
+TRUSTEDROUTER_API_KEY=replace-with-your-key
+```
+
+```dotenv
 # Ollama running on the same host as a non-container backend
 ROUTER_TYPE=ollama
 OLLAMA_HOST=localhost:11434
 ```
 
-`OLLAMA_HOST` is `host:port`, without an `http://` prefix. With Docker Desktop and Ollama on the host, use `host.docker.internal:11434`; on Linux, configure a reachable host address or host-gateway mapping explicitly. Models must already be available in Ollama. `COUNCIL_MODELS` is a comma-separated list of provider model IDs; `CHAIRMAN_MODEL` selects the default chairman. The UI can override both per conversation. Choosing a provider does not silently switch to the other provider on failure.
+`OLLAMA_HOST` is `host:port`, without an `http://` prefix. With Docker Desktop and Ollama on the host, use `host.docker.internal:11434`; on Linux, configure a reachable host address or host-gateway mapping explicitly. Models must already be available in Ollama. `COUNCIL_MODELS` is a comma-separated list of provider model IDs; `CHAIRMAN_MODEL` selects the default chairman. The UI can override both per conversation. Choosing a provider does not silently switch to another provider on failure.
 
 The Free preset consumes an external ranked feed and falls back to available free-tier models when needed. Availability, provider rate limits and credits must be checked against the provider; a preset is not a capacity guarantee.
 
@@ -223,7 +229,7 @@ Settings → **Generation limits** configures output/reasoning budgets per stage
 including title and continuation, with optional exact-model overrides. Defaults
 remain 8192 output tokens per call; they are never raised automatically. Reasoning
 shares the output budget, and larger limits can reserve more OpenRouter credits.
-With explicit reasoning, OpenRouter uses provider-default temperature; parameter
+With explicit reasoning, OpenRouter and TrustedRouter use provider-default temperature; parameter
 support varies by model. Ollama supports the output limit only.
 
 Token-limited replies retain their finish reason and show a warning, even after

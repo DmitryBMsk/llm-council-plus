@@ -19,6 +19,10 @@ _models_cache: Dict[str, Dict[str, Any]] = {}
 _models_cache_lock: Optional[asyncio.Lock] = None  # Initialized lazily for event-loop safety
 _MODELS_CACHE_TTL = 300  # 5 minutes
 
+OPENROUTER_MODELS_URL = "https://openrouter.ai/api/v1/models"
+# The full list also has image, audio and embedding models: ask for text output.
+TRUSTEDROUTER_MODELS_URL = "https://api.trustedrouter.com/v1/models?output_modalities=text&view=compact"
+
 
 def _get_models_cache_lock() -> asyncio.Lock:
     """Get or create the models cache lock (lazy init for event-loop safety)."""
@@ -99,6 +103,7 @@ def _extract_provider(model_id: str, model_name: str) -> str:
             "tngtech": "TNG Tech",
             "moonshotai": "MoonshotAI",
             "z-ai": "Z.AI",
+            "trustedrouter": "TrustedRouter",
         }
         return provider_map.get(provider_slug, provider_slug.title())
 
@@ -111,13 +116,15 @@ def _extract_provider(model_id: str, model_name: str) -> str:
 @router.get("/api/models")
 async def get_available_models(router_type: Optional[str] = None):
     """
-    Get available models from OpenRouter or Ollama.
+    Get available models from OpenRouter, TrustedRouter or Ollama.
     Returns formatted model list with pricing and capabilities.
     Cached for 5 minutes to reduce API calls.
     """
     effective_router_type = (router_type or config.ROUTER_TYPE or "openrouter").lower()
-    if effective_router_type not in {"openrouter", "ollama"}:
-        raise HTTPException(status_code=400, detail="Invalid router_type. Must be 'openrouter' or 'ollama'.")
+    if effective_router_type not in {"openrouter", "trustedrouter", "ollama"}:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid router_type. Must be 'openrouter', 'trustedrouter' or 'ollama'.")
 
     # Check cache with lock for thread safety
     async with _get_models_cache_lock():
@@ -159,25 +166,32 @@ async def get_available_models(router_type: Optional[str] = None):
             raise HTTPException(status_code=503, detail=f"Cannot connect to Ollama: {str(e)}")
 
     else:
-        # Fetch from OpenRouter API
-        if not config.OPENROUTER_API_KEY:
-            raise HTTPException(
-                status_code=503,
-                detail="OpenRouter API key not configured. Complete setup first."
-            )
+        # Fetch from the OpenRouter or TrustedRouter API
+        if effective_router_type == "trustedrouter":
+            if not config.TRUSTEDROUTER_API_KEY:
+                raise HTTPException(
+                    status_code=503,
+                    detail="TrustedRouter API key not configured. Set TRUSTEDROUTER_API_KEY."
+                )
+            # The list is public: the key is needed for answers only, so it is not sent here.
+            label, url, headers = "TrustedRouter", TRUSTEDROUTER_MODELS_URL, {}
+        else:
+            if not config.OPENROUTER_API_KEY:
+                raise HTTPException(
+                    status_code=503,
+                    detail="OpenRouter API key not configured. Complete setup first."
+                )
+            label, url = "OpenRouter", OPENROUTER_MODELS_URL
+            headers = {"Authorization": f"Bearer {config.OPENROUTER_API_KEY}"}
 
         try:
             async with httpx.AsyncClient() as client:
-                response = await client.get(
-                    "https://openrouter.ai/api/v1/models",
-                    headers={"Authorization": f"Bearer {config.OPENROUTER_API_KEY}"},
-                    timeout=30.0
-                )
+                response = await client.get(url, headers=headers, timeout=30.0)
 
                 if response.status_code != 200:
                     raise HTTPException(
                         status_code=503,
-                        detail=f"OpenRouter API error: {response.status_code}"
+                        detail=f"{label} API error: {response.status_code}"
                     )
 
                 data = response.json()
@@ -185,24 +199,26 @@ async def get_available_models(router_type: Optional[str] = None):
 
                 for model in data.get("data", []):
                     model_id = model.get("id", "")
-                    model_name = model.get("name", model_id)
+                    model_name = model.get("name") or model_id
 
                     # Parse pricing
-                    pricing = model.get("pricing", {})
+                    pricing = model.get("pricing") or {}
+                    if pricing and "prompt" not in pricing and "completion" not in pricing:
+                        continue  # priced per request only: a tool, not a chat model
                     input_price = _parse_price(pricing.get("prompt", "0"))
                     output_price = _parse_price(pricing.get("completion", "0"))
                     is_free = input_price == 0 and output_price == 0
 
                     # Get context length
-                    context_length = model.get("context_length", 0)
-                    top_provider = model.get("top_provider", {})
+                    context_length = model.get("context_length") or 0
+                    top_provider = model.get("top_provider") or {}
                     if top_provider.get("context_length"):
                         context_length = top_provider["context_length"]
 
                     # Get modality
-                    arch = model.get("architecture", {})
-                    modality = arch.get("modality", "text->text")
-                    input_modalities = arch.get("input_modalities", ["text"])
+                    arch = model.get("architecture") or {}
+                    modality = arch.get("modality") or "text->text"
+                    input_modalities = arch.get("input_modalities") or ["text"]
 
                     models.append({
                         "id": model_id,
@@ -216,7 +232,7 @@ async def get_available_models(router_type: Optional[str] = None):
                         "outputPriceRaw": output_price,
                         "tier": _get_tier(input_price, output_price, is_free),
                         "isFree": is_free,
-                        "description": model.get("description", "")[:200],  # Truncate long descriptions
+                        "description": (model.get("description") or "")[:200],  # Truncate long descriptions
                         "modality": modality,
                         "supportsImages": "image" in input_modalities,
                         "supportsAudio": "audio" in input_modalities,
@@ -225,7 +241,7 @@ async def get_available_models(router_type: Optional[str] = None):
                 # Sort by output price (cheapest first), then by name
                 models.sort(key=lambda m: (m["outputPriceRaw"], m["name"]))
 
-                result = {"models": models, "router_type": "openrouter", "count": len(models), "max_models": config.MAX_COUNCIL_MODELS}
+                result = {"models": models, "router_type": effective_router_type, "count": len(models), "max_models": config.MAX_COUNCIL_MODELS}
                 async with _get_models_cache_lock():
                     _models_cache[effective_router_type] = {"data": result, "timestamp": time.time()}
                 return result

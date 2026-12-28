@@ -71,6 +71,9 @@ adaptive thinking and may ignore explicit reasoning token budgets. Provider
 validation errors remain visible; the app never silently increases the output cap
 or silently retries with different reasoning controls.
 
+TrustedRouter receives the same `max_tokens`, `reasoning.max_tokens` and omitted
+temperature. An effort is sent as `reasoning_effort`, and no `provider` object is sent.
+
 The Ollama adapter supports output limits only. Explicit reasoning settings return
 a configuration error before any inference request; clear them for Ollama models.
 Ollama's `think` support varies by model and is not mapped to OpenRouter reasoning

@@ -263,7 +263,7 @@ def build_multimodal_messages(
     Returns:
         List of message dicts ready for OpenRouter API
     """
-    # Build message content (text-only for Ollama, multimodal for OpenRouter).
+    # Build message content (text-only for Ollama, multimodal for OpenRouter and TrustedRouter).
     text_prompt = render_stage1_prompt(user_query, conversation_history)
     content = router_dispatch.build_message_content(router_type, text_prompt, images)
 

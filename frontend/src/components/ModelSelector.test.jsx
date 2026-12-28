@@ -6,7 +6,7 @@ import { api } from '../api';
 vi.mock('../api', () => ({ api: { getModels: vi.fn(), getFreePreset: vi.fn() } }));
 
 const LAST_USED_KEY = 'llm-council-plus-last-selection';
-const catalogs = Object.fromEntries(['ollama', 'openrouter'].map((router) => [router, {
+const catalogs = Object.fromEntries(['ollama', 'openrouter', 'trustedrouter'].map((router) => [router, {
   router_type: router,
   max_models: 5,
   models: ['a', 'b'].map((suffix) => ({
@@ -38,7 +38,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('provider choice and Last Used', () => {
-  it.each([['ollama', 'openrouter'], ['openrouter', 'ollama']])(
+  it.each([['ollama', 'openrouter'], ['openrouter', 'ollama'], ['openrouter', 'trustedrouter'], ['trustedrouter', 'openrouter']])(
     'keeps explicit %s to %s switch after models load', async (savedRouter, nextRouter) => {
       saveSelection(savedRouter);
       const { container } = render(<ModelSelector isOpen onClose={vi.fn()} onConfirm={vi.fn()} />);
@@ -56,6 +56,18 @@ describe('provider choice and Last Used', () => {
       expect(JSON.parse(localStorage.getItem(LAST_USED_KEY)).routerType).toBe(savedRouter);
     },
   );
+
+  it('starts with the configured provider when nothing was used before', async () => {
+    const confirm = vi.fn();
+    const { container } = render(
+      <ModelSelector isOpen onClose={vi.fn()} onConfirm={confirm} defaultRouterType="trustedrouter" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Create Council (2 models)' }));
+    expect(routerSelect(container)).toHaveValue('trustedrouter');
+    expect(api.getModels.mock.calls.map(([args]) => args.routerType)).toEqual(['trustedrouter']);
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({
+      routerType: 'trustedrouter', models: ['trustedrouter-a', 'trustedrouter-b'],
+    }));
+  });
 
   it('restores saved provider and mode when reopened after a cancelled switch', async () => {
     saveSelection('ollama');

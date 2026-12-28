@@ -81,7 +81,7 @@ const SORT_OPTIONS = [
   { value: 'context-asc', label: 'Context: Smallest First' },
 ];
 
-export default function ModelSelector({ isOpen, onClose, onConfirm }) {
+export default function ModelSelector({ isOpen, onClose, onConfirm, defaultRouterType = 'openrouter' }) {
   // State
   const [allModels, setAllModels] = useState([]);
   const [isLoadingModels, setIsLoadingModels] = useState(true);
@@ -89,7 +89,7 @@ export default function ModelSelector({ isOpen, onClose, onConfirm }) {
   const [selectedModels, setSelectedModels] = useState([]);
   const [chairmanModel, setChairmanModel] = useState('');
   const [executionMode, setExecutionMode] = useState('full'); // chat_only | chat_ranking | full
-  const [routerType, setRouterType] = useState('openrouter'); // openrouter | ollama
+  const [routerType, setRouterType] = useState(defaultRouterType); // openrouter | trustedrouter | ollama
   const [activePreset, setActivePreset] = useState(null);
   const [maxModels, setMaxModels] = useState(DEFAULT_MAX_MODELS);
   const [councilSize, setCouncilSize] = useState(Math.min(DEFAULT_MAX_MODELS, 5));
@@ -844,6 +844,7 @@ export default function ModelSelector({ isOpen, onClose, onConfirm }) {
               className="model-selector-select"
             >
               <option value="openrouter">OpenRouter</option>
+              <option value="trustedrouter">TrustedRouter</option>
               <option value="ollama">Ollama (Local)</option>
             </select>
             <div style={{ opacity: 0.8, fontSize: '13px', lineHeight: 1.4 }}>

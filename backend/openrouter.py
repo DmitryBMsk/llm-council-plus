@@ -4,6 +4,7 @@ import logging
 import httpx
 from starlette.concurrency import run_in_threadpool
 import asyncio
+from dataclasses import dataclass, field
 from typing import List, Dict, Any, Optional, Union
 from . import config
 from .usage import record_usage
@@ -18,18 +19,44 @@ INITIAL_BACKOFF_SECONDS = 2.0  # Start with 2 second backoff
 MAX_BACKOFF_SECONDS = 30.0  # Cap at 30 seconds
 
 
-def _require_openrouter_api_key() -> None:
+@dataclass(frozen=True)
+class Gateway:
+    """An API that takes OpenRouter-style requests.
+
+    The key and URL are named, not stored: they are read from config on every
+    call, so a hot reload applies.
     """
-    Ensure OpenRouter is configured.
+    router_type: str
+    label: str
+    key_setting: str
+    url_setting: str
+    website: str
+    headers: Dict[str, str] = field(default_factory=dict)
+
+
+OPENROUTER = Gateway(
+    router_type="openrouter",
+    label="OpenRouter",
+    key_setting="OPENROUTER_API_KEY",
+    url_setting="OPENROUTER_API_URL",
+    website="https://openrouter.ai/",
+)
+
+
+def _require_api_key(gateway: Gateway) -> str:
+    """
+    Return the gateway's own API key, or fail if it is not configured.
 
     Note: We validate the API key whenever this client is used, regardless of
     global ROUTER_TYPE, because router selection can be per-conversation/request.
     """
-    if not (config.OPENROUTER_API_KEY or "").strip():
+    api_key = getattr(config, gateway.key_setting)
+    if not (api_key or "").strip():
         raise ValueError(
-            "OPENROUTER_API_KEY is required when using the OpenRouter router. "
-            "Get your key at https://openrouter.ai/ or use ROUTER_TYPE=ollama for local models."
+            f"{gateway.key_setting} is required when using the {gateway.label} router. "
+            f"Get your key at {gateway.website} or use ROUTER_TYPE=ollama for local models."
         )
+    return api_key
 
 
 def build_message_content(
@@ -75,6 +102,7 @@ async def query_model(
     stage: str = None,
     retry_on_rate_limit: bool = True,
     temperature: float | None = None,
+    gateway: Gateway = OPENROUTER,
 ) -> Optional[Dict[str, Any]]:
     """
     Query a single model via OpenRouter API with retry on rate limits.
@@ -87,15 +115,16 @@ async def query_model(
         timeout: Request timeout in seconds (defaults to DEFAULT_TIMEOUT from config)
         stage: Optional stage identifier for debugging (e.g., "STAGE1", "STAGE2", "STAGE3")
         retry_on_rate_limit: If True, retry on 429 errors with exponential backoff
+        gateway: API to call (OpenRouter unless another module passes its own)
 
     Returns:
         Response dict with 'content' and optional 'reasoning_details', or None if failed
 
     Raises:
-        ValueError: If OPENROUTER_API_KEY is not configured
+        ValueError: If the gateway's API key is not configured
     """
     # Lazy validation - only check when actually making API calls.
-    _require_openrouter_api_key()
+    api_key = _require_api_key(gateway)
 
     if timeout is None:
         timeout = config.DEFAULT_TIMEOUT
@@ -104,8 +133,9 @@ async def query_model(
         logger.debug("[%s] Querying model: %s", stage, model)
 
     headers = {
-        "Authorization": f"Bearer {config.OPENROUTER_API_KEY}",
+        "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
+        **gateway.headers,
     }
 
     limits = await run_in_threadpool(get_generation_limits, model, stage)
@@ -117,12 +147,16 @@ async def query_model(
     if limits.reasoning_max_tokens is not None:
         payload["reasoning"] = {"max_tokens": limits.reasoning_max_tokens}
     elif limits.reasoning_effort is not None:
-        payload["reasoning"] = {"effort": limits.reasoning_effort}
-    if "reasoning" in payload:
+        if gateway is OPENROUTER:
+            payload["reasoning"] = {"effort": limits.reasoning_effort}
+        else:
+            payload["reasoning_effort"] = limits.reasoning_effort
+    explicit_reasoning = "reasoning" in payload or "reasoning_effort" in payload
+    if explicit_reasoning and gateway is OPENROUTER:
         payload["provider"] = {"require_parameters": True}
     # Strict routing checks every supplied parameter. Reasoning-only models may
     # not support temperature; use their sampling default when reasoning is explicit.
-    if temperature is not None and "reasoning" not in payload:
+    if temperature is not None and not explicit_reasoning:
         payload["temperature"] = temperature
 
     # Retry loop for rate limits
@@ -136,7 +170,7 @@ async def query_model(
         try:
             async with httpx.AsyncClient(timeout=timeout) as client:
                 response = await client.post(
-                    config.OPENROUTER_API_URL,
+                    getattr(config, gateway.url_setting),
                     headers=headers,
                     json=payload
                 )
@@ -164,11 +198,11 @@ async def query_model(
             outcome = 'cancelled'
             raise
         except httpx.ConnectError as e:
-            logger.error("Connection error querying model %s: Cannot connect to OpenRouter API. Error: %s", model, e)
+            logger.error("Connection error querying model %s: Cannot connect to %s API. Error: %s", model, gateway.label, e)
             return {
                 'error': True,
                 'error_type': 'connection',
-                'error_message': 'Cannot connect to OpenRouter API'
+                'error_message': f'Cannot connect to {gateway.label} API'
             }
         except httpx.HTTPStatusError as e:
             try:
@@ -233,7 +267,7 @@ async def query_model(
             return {
                 'error': True,
                 'error_type': 'connection',
-                'error_message': 'Network error while talking to OpenRouter API'
+                'error_message': f'Network error while talking to {gateway.label} API'
             }
         except Exception as e:
             logger.error("Unexpected error querying model %s: %s: %s", model, type(e).__name__, e)
@@ -243,7 +277,7 @@ async def query_model(
                 'error_message': 'Unexpected provider error'  # the exception text stays in the log
             }
         finally:
-            record_usage('openrouter', model, attempt_usage, stage=stage, outcome=outcome)
+            record_usage(gateway.router_type, model, attempt_usage, stage=stage, outcome=outcome)
 
 
 async def query_models_parallel(
@@ -251,6 +285,7 @@ async def query_models_parallel(
     messages: List[Dict[str, Any]],
     stage: str = None,
     temperature: float | None = None,
+    gateway: Gateway = OPENROUTER,
 ) -> Dict[str, Optional[Dict[str, Any]]]:
     """
     Query multiple models in parallel.
@@ -269,7 +304,10 @@ async def query_models_parallel(
         logger.debug("[%s] Querying %d models in parallel...", stage, len(models))
 
     # Create tasks for all models
-    tasks = [query_model(model, messages, stage=stage, temperature=temperature) for model in models]
+    tasks = [
+        query_model(model, messages, stage=stage, temperature=temperature, gateway=gateway)
+        for model in models
+    ]
 
     # Wait for all to complete
     responses = await asyncio.gather(*tasks)
@@ -282,6 +320,7 @@ async def query_models_streaming(
     models: List[str],
     messages: List[Dict[str, Any]],
     temperature: float | None = None,
+    gateway: Gateway = OPENROUTER,
 ):
     """
     Query multiple models in parallel and yield results as they complete.
@@ -303,7 +342,7 @@ async def query_models_streaming(
     async def query_with_name(model: str):
         req_start = time.time() - start_time
         logger.debug("[PARALLEL] Starting request to %s at t=%.2fs", model, req_start)
-        response = await query_model(model, messages, temperature=temperature)
+        response = await query_model(model, messages, temperature=temperature, gateway=gateway)
         req_end = time.time() - start_time
         logger.debug("[PARALLEL] Got response from %s at t=%.2fs", model, req_end)
         return (model, response)
@@ -334,6 +373,7 @@ async def query_models_with_stage_timeout(
     stage_timeout: float = 90.0,
     min_results: int = 3,
     temperature: float | None = None,
+    gateway: Gateway = OPENROUTER,
 ) -> Dict[str, Optional[Dict[str, Any]]]:
     """
     Query multiple models in parallel with overall stage timeout.
@@ -369,7 +409,8 @@ async def query_models_with_stage_timeout(
     async def query_with_name(model: str):
         # messages may be keyed by model: Stage 2 sends each judge its own prompt
         own_messages = messages[model] if isinstance(messages, dict) else messages
-        response = await query_model(model, own_messages, stage=stage, temperature=temperature)
+        response = await query_model(
+            model, own_messages, stage=stage, temperature=temperature, gateway=gateway)
         return (model, response)
 
     # Create ALL tasks at once

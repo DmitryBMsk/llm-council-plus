@@ -527,7 +527,8 @@ export const api = {
    * Save setup configuration. (Public endpoint, only works when setup is required)
    * @param {Object} config - Configuration to save
    * @param {string} config.openrouter_api_key - OpenRouter API key
-   * @param {string} config.router_type - Router type (openrouter or ollama)
+   * @param {string} config.trustedrouter_api_key - TrustedRouter API key
+   * @param {string} config.router_type - Router type (openrouter, trustedrouter or ollama)
    * @returns {Promise<{success: boolean, message: string, restart_required: boolean}>}
    */
   async saveSetupConfig(config) {
@@ -559,7 +560,7 @@ export const api = {
   },
 
   /**
-   * Get available models from OpenRouter or Ollama. (Public endpoint)
+   * Get available models from OpenRouter, TrustedRouter or Ollama. (Public endpoint)
    * @returns {Promise<{models: Array, router_type: string, count: number}>}
    */
   async getModels(options = {}) {
