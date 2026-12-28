@@ -23,6 +23,8 @@ HOT_RELOADABLE: frozenset[str] = frozenset({
     "router_type",
     "openrouter_api_key",
     "openrouter_api_url",
+    "trustedrouter_api_key",
+    "trustedrouter_api_url",
     "ollama_host",
     "council_models",
     "chairman_model",
@@ -88,6 +90,8 @@ class AppSettings:
     router_type: str = "openrouter"
     openrouter_api_key: Optional[str] = None
     openrouter_api_url: str = "https://openrouter.ai/api/v1/chat/completions"
+    trustedrouter_api_key: Optional[str] = None
+    trustedrouter_api_url: str = "https://api.trustedrouter.com/v1/chat/completions"
     ollama_host: str = "localhost:11434"
 
     # Council
@@ -142,6 +146,11 @@ class AppSettings:
             openrouter_api_url=os.getenv(
                 "OPENROUTER_API_URL",
                 "https://openrouter.ai/api/v1/chat/completions",
+            ),
+            trustedrouter_api_key=os.getenv("TRUSTEDROUTER_API_KEY"),
+            trustedrouter_api_url=os.getenv(
+                "TRUSTEDROUTER_API_URL",
+                "https://api.trustedrouter.com/v1/chat/completions",
             ),
             ollama_host=os.getenv("OLLAMA_HOST", "localhost:11434"),
             council_models=_parse_council_models(council_models_str, router_type),

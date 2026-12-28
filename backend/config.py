@@ -5,7 +5,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-# Router type: 'openrouter' or 'ollama'
+# Router type: 'openrouter', 'trustedrouter' or 'ollama'
 ROUTER_TYPE = os.getenv("ROUTER_TYPE", "openrouter").lower()
 
 # OpenRouter settings
@@ -13,6 +13,13 @@ OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
 OPENROUTER_API_URL = os.getenv(
     "OPENROUTER_API_URL",
     "https://openrouter.ai/api/v1/chat/completions"
+)
+
+# TrustedRouter settings
+TRUSTEDROUTER_API_KEY = os.getenv("TRUSTEDROUTER_API_KEY")
+TRUSTEDROUTER_API_URL = os.getenv(
+    "TRUSTEDROUTER_API_URL",
+    "https://api.trustedrouter.com/v1/chat/completions"
 )
 
 # Ollama settings
@@ -95,9 +102,9 @@ GOOGLE_SERVICE_ACCOUNT_FILE = os.getenv(
 GOOGLE_DRIVE_ENABLED = bool(GOOGLE_DRIVE_FOLDER_ID)
 
 # Validate router type at import time (safe)
-if ROUTER_TYPE not in ["openrouter", "ollama"]:
+if ROUTER_TYPE not in ["openrouter", "trustedrouter", "ollama"]:
     raise ValueError(
-        f"Invalid ROUTER_TYPE: {ROUTER_TYPE}. Must be 'openrouter' or 'ollama'"
+        f"Invalid ROUTER_TYPE: {ROUTER_TYPE}. Must be 'openrouter', 'trustedrouter' or 'ollama'"
     )
 
 
@@ -127,6 +134,7 @@ def reload_config():
     projects the parsed values onto module globals for backward compat.
     """
     global ROUTER_TYPE, OPENROUTER_API_KEY, OPENROUTER_API_URL
+    global TRUSTEDROUTER_API_KEY, TRUSTEDROUTER_API_URL
     global OLLAMA_HOST, COUNCIL_MODELS, CHAIRMAN_MODEL
     global AUTH_ENABLED, JWT_SECRET, AUTH_USERS, ENABLE_TAVILY, TAVILY_API_KEY
     global ENABLE_EXA, EXA_API_KEY, ENABLE_BRAVE, BRAVE_API_KEY
@@ -148,6 +156,8 @@ def reload_config():
     ROUTER_TYPE = s.router_type
     OPENROUTER_API_KEY = s.openrouter_api_key
     OPENROUTER_API_URL = s.openrouter_api_url
+    TRUSTEDROUTER_API_KEY = s.trustedrouter_api_key
+    TRUSTEDROUTER_API_URL = s.trustedrouter_api_url
     OLLAMA_HOST = s.ollama_host
     COUNCIL_MODELS = list(s.council_models)
     CHAIRMAN_MODEL = s.chairman_model

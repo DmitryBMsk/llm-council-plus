@@ -61,7 +61,7 @@ class CreateConversationRequest(BaseModel):
     chairman: Optional[str] = Field(default=None, max_length=100)  # Chairman/judge model
     username: Optional[str] = Field(default=None, max_length=50)  # User who created the conversation
     execution_mode: Optional[str] = Field(default=None, pattern="^(chat_only|chat_ranking|full)$")
-    router_type: Optional[str] = Field(default=None, pattern="^(openrouter|ollama)$")
+    router_type: Optional[str] = Field(default=None, pattern="^(openrouter|trustedrouter|ollama)$")
     system_prompt: Optional[str] = Field(default=None, max_length=10_000)  # Custom per-conversation system prompt
 
 
@@ -504,7 +504,7 @@ async def send_message(
     conv_system_prompt = conversation.get("system_prompt")
     execution_mode = (conversation.get("execution_mode") or "full").strip().lower()
     router_type = (conversation.get("router_type") or config.ROUTER_TYPE or "openrouter").strip().lower()
-    if router_type not in {"openrouter", "ollama"}:
+    if router_type not in {"openrouter", "trustedrouter", "ollama"}:
         router_type = config.ROUTER_TYPE
     if execution_mode not in {"chat_only", "chat_ranking", "full"}:
         execution_mode = "full"
@@ -602,7 +602,7 @@ async def send_message_stream(
     conv_system_prompt = conversation.get("system_prompt")
     execution_mode = (conversation.get("execution_mode") or "full").strip().lower()
     router_type = (conversation.get("router_type") or config.ROUTER_TYPE or "openrouter").strip().lower()
-    if router_type not in {"openrouter", "ollama"}:
+    if router_type not in {"openrouter", "trustedrouter", "ollama"}:
         router_type = config.ROUTER_TYPE
     if execution_mode not in {"chat_only", "chat_ranking", "full"}:
         execution_mode = "full"

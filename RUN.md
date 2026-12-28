@@ -54,6 +54,12 @@ nano .env  # or use any text editor
 OPENROUTER_API_KEY=sk-or-v1-your-key-here
 ```
 
+Or, with a [TrustedRouter](https://trustedrouter.com/console/api-keys?utm_source=llm-council-plus) key:
+```bash
+ROUTER_TYPE=trustedrouter
+TRUSTEDROUTER_API_KEY=sk-tr-your-key-here
+```
+
 ### 4. Run the Application
 
 **Option A: Two Terminals (Recommended)**

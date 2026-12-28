@@ -29,6 +29,7 @@ function App() {
   const [authEnabled, setAuthEnabled] = useState(true);
   const [setupRequired, setSetupRequired] = useState(false);
   const [setupChecked, setSetupChecked] = useState(false);
+  const [defaultRouterType, setDefaultRouterType] = useState();
   const [webSearchAvailable, setWebSearchAvailable] = useState(false);
   const [tavilyEnabled, setTavilyEnabled] = useState(false);
   const [exaEnabled, setExaEnabled] = useState(false);
@@ -95,8 +96,9 @@ function App() {
   // Check setup status first - if API key is missing, show wizard
   useEffect(() => {
     api.getSetupStatus()
-      .then(({ setup_required, web_search_enabled, tavily_enabled, exa_enabled, duckduckgo_enabled, brave_enabled }) => {
+      .then(({ setup_required, router_type, web_search_enabled, tavily_enabled, exa_enabled, duckduckgo_enabled, brave_enabled }) => {
         setSetupRequired(setup_required);
+        setDefaultRouterType(router_type);
         setWebSearchAvailable(web_search_enabled || false);
         setTavilyEnabled(tavily_enabled || false);
         setExaEnabled(exa_enabled || false);
@@ -779,6 +781,7 @@ function App() {
         isOpen={showModelSelector}
         onClose={() => setShowModelSelector(false)}
         onConfirm={handleModelSelectionConfirm}
+        defaultRouterType={defaultRouterType}
       />
       <SettingsModal
         isOpen={showSettings}

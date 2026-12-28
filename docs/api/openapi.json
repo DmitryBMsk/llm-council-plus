@@ -239,7 +239,7 @@
           "router_type": {
             "anyOf": [
               {
-                "pattern": "^(openrouter|ollama)$",
+                "pattern": "^(openrouter|trustedrouter|ollama)$",
                 "type": "string"
               },
               {
@@ -651,7 +651,7 @@
           "router_type": {
             "anyOf": [
               {
-                "pattern": "^(openrouter|ollama)$",
+                "pattern": "^(openrouter|trustedrouter|ollama)$",
                 "type": "string"
               },
               {
@@ -671,6 +671,19 @@
               }
             ],
             "title": "Tavily Api Key"
+          },
+          "trustedrouter_api_key": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 10,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trustedrouter Api Key"
           }
         },
         "title": "SetupConfigRequest",
@@ -1658,7 +1671,7 @@
     },
     "/api/models": {
       "get": {
-        "description": "Get available models from OpenRouter or Ollama.\nReturns formatted model list with pricing and capabilities.\nCached for 5 minutes to reduce API calls.",
+        "description": "Get available models from OpenRouter, TrustedRouter or Ollama.\nReturns formatted model list with pricing and capabilities.\nCached for 5 minutes to reduce API calls.",
         "operationId": "get_available_models_api_models_get",
         "parameters": [
           {
@@ -1996,7 +2009,7 @@
     },
     "/api/setup/status": {
       "get": {
-        "description": "Check if the application is properly configured.\nReturns setup_required=true if API key is missing for OpenRouter mode.\nAlso returns web_search_enabled for frontend to show/hide web search option.",
+        "description": "Check if the application is properly configured.\nReturns setup_required=true if the API key of the selected cloud router is missing.\nAlso returns web_search_enabled for frontend to show/hide web search option.",
         "operationId": "get_setup_status_api_setup_status_get",
         "responses": {
           "200": {

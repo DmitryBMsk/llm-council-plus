@@ -64,7 +64,7 @@ async def query_model(
     limits = await run_in_threadpool(get_generation_limits, model, stage)
     if limits.reasoning_max_tokens is not None or limits.reasoning_effort is not None:
         return {"error": True, "error_type": "configuration",
-                "error_message": "Reasoning controls are supported only by the OpenRouter adapter. Clear reasoning settings for Ollama."}
+                "error_message": "Reasoning controls are supported only by the OpenRouter and TrustedRouter adapters. Clear reasoning settings for Ollama."}
     payload = {
         "model": model,
         "messages": messages,

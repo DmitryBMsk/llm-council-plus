@@ -5,6 +5,7 @@ caller to choose the router per request/conversation.
 
 Supported router types:
 - "openrouter"
+- "trustedrouter"
 - "ollama"
 
 No fallback is implemented here; the selected router is authoritative.
@@ -16,17 +17,20 @@ import logging
 from typing import Any, Dict, List, Optional, Union
 
 from . import config
-from . import openrouter, ollama
+from . import openrouter, ollama, trustedrouter
 from .usage import stage_scope
 
 logger = logging.getLogger(__name__)
 
 RouterType = str
 
+# Cloud routers: they share one client, so they take the same arguments.
+_CLOUD_ROUTERS = {"openrouter": openrouter, "trustedrouter": trustedrouter}
+
 
 def _normalize_router_type(router_type: Optional[str]) -> str:
     rt = (router_type or config.ROUTER_TYPE or "openrouter").lower()
-    if rt not in {"openrouter", "ollama"}:
+    if rt not in {*_CLOUD_ROUTERS, "ollama"}:
         raise ValueError(f"Invalid router_type: {router_type}")
     return rt
 
@@ -37,8 +41,8 @@ def build_message_content(
     images: Optional[List[Dict[str, str]]] = None,
 ) -> Union[str, List[Dict[str, Any]]]:
     rt = _normalize_router_type(router_type)
-    if rt == "openrouter":
-        return openrouter.build_message_content(text, images)
+    if rt in _CLOUD_ROUTERS:
+        return _CLOUD_ROUTERS[rt].build_message_content(text, images)
 
     # Fail closed: never silently discard image inputs for the text-only adapter.
     if images:
@@ -58,8 +62,8 @@ async def query_model(
 ) -> Optional[Dict[str, Any]]:
     with stage_scope(stage or None):
         rt = _normalize_router_type(router_type)
-        if rt == "openrouter":
-            return await openrouter.query_model(
+        if rt in _CLOUD_ROUTERS:
+            return await _CLOUD_ROUTERS[rt].query_model(
                 model=model,
                 messages=messages,
                 timeout=timeout,
@@ -86,8 +90,8 @@ async def query_models_parallel(
 ) -> Dict[str, Optional[Dict[str, Any]]]:
     with stage_scope(stage or 'STAGE1'):
         rt = _normalize_router_type(router_type)
-        if rt == "openrouter":
-            return await openrouter.query_models_parallel(
+        if rt in _CLOUD_ROUTERS:
+            return await _CLOUD_ROUTERS[rt].query_models_parallel(
                 models=models,
                 messages=messages,
                 stage=stage,
@@ -110,7 +114,7 @@ async def query_models_streaming(
     temperature: float | None = None,
 ):
     rt = _normalize_router_type(router_type)
-    provider = openrouter if rt == "openrouter" else ollama
+    provider = _CLOUD_ROUTERS.get(rt, ollama)
     iterator = provider.query_models_streaming(models=models, messages=messages, temperature=temperature)
     try:
         while True:
@@ -138,8 +142,8 @@ async def query_models_with_stage_timeout(
 ) -> Dict[str, Optional[Dict[str, Any]]]:
     with stage_scope(stage or 'STAGE2'):
         rt = _normalize_router_type(router_type)
-        if rt == "openrouter":
-            return await openrouter.query_models_with_stage_timeout(
+        if rt in _CLOUD_ROUTERS:
+            return await _CLOUD_ROUTERS[rt].query_models_with_stage_timeout(
                 models=models,
                 messages=messages,
                 stage=stage,

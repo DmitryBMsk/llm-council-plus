@@ -29,7 +29,7 @@ APP_VERSION="1.2.12" docker compose up -d
 - Contains `COUNCIL_MODELS` (list of OpenRouter model identifiers)
 - Contains `CHAIRMAN_MODEL` (model that synthesizes final answer)
 - Contains `reload_config()` function for hot reload without container restart
-- Supports both OpenRouter (cloud) and Ollama (local) models
+- Supports OpenRouter (cloud), TrustedRouter (cloud) and Ollama (local) models
 - Configuration loaded from `.env` file
 
 **`auth.py`**
@@ -44,6 +44,9 @@ APP_VERSION="1.2.12" docker compose up -d
 - `query_models_streaming()`: SSE streaming for real-time responses
 - Uses dynamic config access (`config.OPENROUTER_API_KEY`) for hot reload support
 - Graceful degradation: returns None on failure, continues with successful responses
+
+**`trustedrouter.py`**
+- The `openrouter.py` client bound to TrustedRouter's address, key and header (`Gateway`)
 
 **`council.py`** - The Core Logic
 - `stage1_collect_responses()`: Parallel queries to all council models
@@ -79,7 +82,7 @@ APP_VERSION="1.2.12" docker compose up -d
 
 **`components/SetupWizard.jsx`**
 - First-time configuration UI
-- Configures: LLM provider (OpenRouter/Ollama), API keys, Tavily, Authentication
+- Configures: LLM provider (OpenRouter/TrustedRouter/Ollama), API keys, Tavily, Authentication
 - Saves to `.env` file and triggers hot reload
 
 **`components/LoginScreen.jsx`**
@@ -181,10 +184,11 @@ volumes:
 ## Environment Variables
 
 ### Required
-- `OPENROUTER_API_KEY` - OpenRouter API key (or use Ollama)
+- `OPENROUTER_API_KEY` - OpenRouter API key (or use TrustedRouter or Ollama)
 
 ### Optional
-- `ROUTER_TYPE` - "openrouter" (default) or "ollama"
+- `ROUTER_TYPE` - "openrouter" (default), "trustedrouter" or "ollama"
+- `TRUSTEDROUTER_API_KEY` - TrustedRouter API key, required if `ROUTER_TYPE` is "trustedrouter"
 - `AUTH_ENABLED` - "true" to enable authentication
 - `JWT_SECRET` - Secret for JWT tokens
 - `AUTH_USERS` - JSON object of username:password pairs

@@ -15,6 +15,20 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["setup"])
 
+# Cloud routers that need a key: {router_type: (name, config name of the key)}
+_CLOUD_ROUTERS = {
+    "openrouter": ("OpenRouter", "OPENROUTER_API_KEY"),
+    "trustedrouter": ("TrustedRouter", "TRUSTEDROUTER_API_KEY"),
+}
+
+
+def _missing_api_key() -> Optional[str]:
+    """Name of the selected cloud router if its key is missing, else None."""
+    if config.ROUTER_TYPE not in _CLOUD_ROUTERS:
+        return None
+    name, key_setting = _CLOUD_ROUTERS[config.ROUTER_TYPE]
+    return None if getattr(config, key_setting) else name
+
 
 def _env_path() -> Path:
     """Location of the .env file the setup wizard reads/writes."""
@@ -35,8 +49,8 @@ def _is_setup_complete() -> bool:
     """True if the app has already been configured (any durable signal)."""
     if _setup_marker_path().exists():
         return True
-    # Existing OpenRouter configuration implies setup already ran.
-    if config.ROUTER_TYPE == "openrouter" and config.OPENROUTER_API_KEY:
+    # Existing OpenRouter/TrustedRouter configuration implies setup already ran.
+    if config.ROUTER_TYPE in _CLOUD_ROUTERS and not _missing_api_key():
         return True
     # Auth is configured: the wizard must never be able to overwrite it
     # (auth_users + jwt_secret injection = account takeover), even if the
@@ -83,7 +97,8 @@ def mark_setup_complete_if_configured() -> None:
 class SetupConfigRequest(BaseModel):
     """Request to configure the application."""
     openrouter_api_key: Optional[str] = Field(default=None, min_length=10, max_length=200)
-    router_type: Optional[str] = Field(default=None, pattern="^(openrouter|ollama)$")
+    trustedrouter_api_key: Optional[str] = Field(default=None, min_length=10, max_length=200)
+    router_type: Optional[str] = Field(default=None, pattern="^(openrouter|trustedrouter|ollama)$")
     tavily_api_key: Optional[str] = Field(default=None, max_length=200)  # Optional: for web search
     exa_api_key: Optional[str] = Field(default=None, max_length=200)  # Optional: for AI-powered web search
     brave_api_key: Optional[str] = Field(default=None, max_length=200)  # Optional: for Brave search
@@ -97,12 +112,12 @@ class SetupConfigRequest(BaseModel):
 async def get_setup_status():
     """
     Check if the application is properly configured.
-    Returns setup_required=true if API key is missing for OpenRouter mode.
+    Returns setup_required=true if the API key of the selected cloud router is missing.
     Also returns web_search_enabled for frontend to show/hide web search option.
     """
     from ...web_search import duckduckgo_available
 
-    needs_setup = config.ROUTER_TYPE == "openrouter" and not config.OPENROUTER_API_KEY
+    missing_key = _missing_api_key()
     # Web search is enabled if either Tavily or Exa is configured
     tavily_enabled = config.ENABLE_TAVILY and bool(config.TAVILY_API_KEY)
     exa_enabled = config.ENABLE_EXA and bool(config.EXA_API_KEY)
@@ -111,15 +126,16 @@ async def get_setup_status():
     web_search_enabled = tavily_enabled or exa_enabled or brave_enabled or duckduckgo_enabled
 
     return {
-        "setup_required": needs_setup,
+        "setup_required": bool(missing_key),
         "router_type": config.ROUTER_TYPE,
-        "has_api_key": bool(config.OPENROUTER_API_KEY),
+        "has_api_key": bool(getattr(config, _CLOUD_ROUTERS.get(
+            config.ROUTER_TYPE, _CLOUD_ROUTERS["openrouter"])[1])),
         "web_search_enabled": web_search_enabled,
         "duckduckgo_enabled": duckduckgo_enabled,
         "tavily_enabled": tavily_enabled,
         "exa_enabled": exa_enabled,
         "brave_enabled": brave_enabled,
-        "message": "OpenRouter API key required" if needs_setup else "Configuration OK"
+        "message": f"{missing_key} API key required" if missing_key else "Configuration OK"
     }
 
 
@@ -172,6 +188,8 @@ async def save_setup_config(request: SetupConfigRequest):
         updates["ROUTER_TYPE"] = request.router_type
     if request.openrouter_api_key:
         updates["OPENROUTER_API_KEY"] = request.openrouter_api_key
+    if request.trustedrouter_api_key:
+        updates["TRUSTEDROUTER_API_KEY"] = request.trustedrouter_api_key
     if request.tavily_api_key:
         updates["TAVILY_API_KEY"] = request.tavily_api_key
         updates["ENABLE_TAVILY"] = "true"  # Auto-enable when key is provided

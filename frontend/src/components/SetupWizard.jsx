@@ -2,9 +2,30 @@ import { useState } from 'react';
 import { api } from '../api';
 import './SetupWizard.css';
 
+// Cloud routers that need an API key
+const CLOUD_ROUTERS = {
+  openrouter: {
+    name: 'OpenRouter',
+    keyField: 'openrouter_api_key',
+    placeholder: 'sk-or-v1-...',
+    keyUrl: 'https://openrouter.ai/keys',
+    keyLabel: 'openrouter.ai/keys',
+  },
+  trustedrouter: {
+    name: 'TrustedRouter',
+    keyField: 'trustedrouter_api_key',
+    placeholder: 'sk-tr-...',
+    keyUrl: 'https://trustedrouter.com/console/api-keys?utm_source=llm-council-plus',
+    keyLabel: 'trustedrouter.com/console/api-keys',
+  },
+};
+
 export default function SetupWizard({ onComplete }) {
   const [routerType, setRouterType] = useState('openrouter');
-  const [apiKey, setApiKey] = useState('');
+  // One key per cloud router: a key typed for one is never saved for the other
+  const [apiKeys, setApiKeys] = useState({});
+  const cloudRouter = CLOUD_ROUTERS[routerType];
+  const apiKey = apiKeys[routerType] || '';
   const [tavilyKey, setTavilyKey] = useState('');
   const [exaKey, setExaKey] = useState('');
   const [braveKey, setBraveKey] = useState('');
@@ -72,8 +93,8 @@ export default function SetupWizard({ onComplete }) {
     e.preventDefault();
     setError('');
 
-    if (routerType === 'openrouter' && !apiKey) {
-      setError('Please enter your OpenRouter API key');
+    if (cloudRouter && !apiKey) {
+      setError(`Please enter your ${cloudRouter.name} API key`);
       return;
     }
 
@@ -94,8 +115,8 @@ export default function SetupWizard({ onComplete }) {
 
     try {
       const config = { router_type: routerType };
-      if (routerType === 'openrouter') {
-        config.openrouter_api_key = apiKey;
+      if (cloudRouter) {
+        config[cloudRouter.keyField] = apiKey;
       }
       // Add Tavily key if provided (optional)
       if (tavilyKey) {
@@ -179,6 +200,15 @@ export default function SetupWizard({ onComplete }) {
               </button>
               <button
                 type="button"
+                className={`router-option ${routerType === 'trustedrouter' ? 'selected' : ''}`}
+                onClick={() => setRouterType('trustedrouter')}
+              >
+                <div className="router-icon">&#127760;</div>
+                <div className="router-name">TrustedRouter</div>
+                <div className="router-desc">Cloud models (GPT, Claude, Gemini)</div>
+              </button>
+              <button
+                type="button"
                 className={`router-option ${routerType === 'ollama' ? 'selected' : ''}`}
                 onClick={() => setRouterType('ollama')}
               >
@@ -189,25 +219,25 @@ export default function SetupWizard({ onComplete }) {
             </div>
           </div>
 
-          {/* Step 2: API Key (only for OpenRouter) */}
-          {routerType === 'openrouter' && (
+          {/* Step 2: API Key (only for cloud routers) */}
+          {cloudRouter && (
             <div className="form-group">
               <label htmlFor="apiKey" className="form-label">
-                OpenRouter API Key
+                {cloudRouter.name} API Key
               </label>
               <input
                 id="apiKey"
                 type="password"
                 value={apiKey}
-                onChange={(e) => setApiKey(e.target.value)}
-                placeholder="sk-or-v1-..."
+                onChange={(e) => setApiKeys({ ...apiKeys, [routerType]: e.target.value })}
+                placeholder={cloudRouter.placeholder}
                 className="form-input"
                 disabled={isLoading}
               />
               <p className="form-hint">
                 Get your key at{' '}
-                <a href="https://openrouter.ai/keys" target="_blank" rel="noopener noreferrer">
-                  openrouter.ai/keys
+                <a href={cloudRouter.keyUrl} target="_blank" rel="noopener noreferrer">
+                  {cloudRouter.keyLabel}
                 </a>
               </p>
             </div>
@@ -422,7 +452,7 @@ export default function SetupWizard({ onComplete }) {
 
           <button
             type="submit"
-            disabled={isLoading || (routerType === 'openrouter' && !apiKey)}
+            disabled={isLoading || (cloudRouter && !apiKey)}
             className="submit-button"
           >
             {isLoading ? 'Saving...' : 'Complete Setup'}
